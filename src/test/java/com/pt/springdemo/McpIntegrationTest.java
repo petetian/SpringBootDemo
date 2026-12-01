@@ -290,6 +290,9 @@ class McpIntegrationTest {
 				String transcript = Files.readString(output);
 				assertEquals(scenario.getValue().intValue(), process.exitValue(), transcript);
 				assertTrue(transcript.contains("MCP session closed."), transcript);
+				if (scenario.getValue() == 0) {
+					assertTrue(transcript.contains("PASS: Customers retrieved through MCP."), transcript);
+				}
 				if (scenario.getKey().isEmpty()) {
 					assertTrue(transcript.contains("[12] SKIP:"), transcript);
 				}
