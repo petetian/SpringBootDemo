@@ -147,12 +147,16 @@ try {
 }
 
 # Test 6: MCP initialize and initialized notification
+# Streamable HTTP can return either JSON or server-sent events (SSE).
 $script:mcpHeaders = @{ Accept = 'application/json, text/event-stream' }
+# The request helper increments this ID to match each JSON-RPC response.
 $script:mcpRequestId = 0
 try {
     Write-Host "`n[6] MCP initialize and initialized notification" -ForegroundColor Yellow
+    # Negotiate the protocol before calling tools; the helper retains any returned session ID.
     $initialization = Invoke-McpRequest -Method 'initialize' -Parameters @{
         protocolVersion = '2025-11-25'
+        # This test client does not offer optional capabilities such as sampling or elicitation.
         capabilities = @{}
         clientInfo = @{ name = 'SpringBootDemo-PowerShellTests'; version = '1.0.0' }
     }
@@ -160,7 +164,9 @@ try {
     Assert-Test ($initialization.protocolVersion -in @('2025-11-25', '2025-06-18', '2025-03-26')) `
         'Server selected an unsupported MCP protocol version.'
     Assert-Test ($null -ne $initialization.capabilities.tools) 'Server does not advertise tools.'
+    # Subsequent requests must use the negotiated version, which may differ from the offered version.
     $script:mcpHeaders['MCP-Protocol-Version'] = $initialization.protocolVersion
+    # Complete the handshake with a one-way notification, acknowledged by HTTP 202.
     Invoke-McpRequest -Method 'notifications/initialized' -Parameters @{} -Notification
     Write-Host 'PASS: MCP handshake completed.' -ForegroundColor Green
 
@@ -233,6 +239,19 @@ try {
         Write-Host "`n[12] SKIP: Pass -SubscriptionId with an existing ID to test successful lookup; no subscriptions are seeded." `
             -ForegroundColor Yellow
     }
+
+    Write-Host "`n[13] MCP tools/call list_customers - Get customers through /mcp" -ForegroundColor Yellow
+    $customerPage = Get-McpToolData (Invoke-McpTool -Name 'list_customers' -Arguments @{ page = 0; size = 20 })
+    $customerRows = @($customerPage.customers)
+    Assert-Test ($customerRows.Count -gt 0) 'Expected customers after the REST customer-creation test.'
+    foreach ($customer in $customerRows) {
+        Assert-Test ($customer.id -gt 0) 'MCP returned a customer without a valid ID.'
+        foreach ($field in @('id', 'firstName', 'lastName', 'accountNumber', 'createdAt', 'updatedAt')) {
+            Assert-Test ($field -in $customer.PSObject.Properties.Name) "MCP customer is missing field '$field'."
+        }
+    }
+    Write-Host "Response: $($customerPage | ConvertTo-Json -Depth 10)" -ForegroundColor Green
+    Write-Host 'PASS: Customers retrieved through MCP.' -ForegroundColor Green
 } catch {
     $failedTests++
     Write-Host "MCP tests failed: $($_.Exception.Message)" -ForegroundColor Red

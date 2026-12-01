@@ -290,6 +290,7 @@ After startup completes, run the script in a **second terminal**:
 | 10 | Invalid customer pagination and argument types produce tool errors |
 | 11 | Missing, blank, unknown, and wrong-type subscription identifiers produce tool errors |
 | 12 | Successful subscription lookup when `-SubscriptionId` is provided |
+| 13 | Read customers through MCP `tools/call`, validate customer fields, and print the returned page |
 
 Expected output ends with `=== All executed tests passed ===` and exit code `0`.
 Negative test cases pass when the server returns the expected tool error.
@@ -308,16 +309,43 @@ execution-policy change):
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\test.ps1
 ```
 
-## Troubleshooting
+## How to enable MCP
 
-### MCP initialization returns 404
+MCP is disabled by default. Enable it by starting the application with the
+`mcp-local` profile.
 
-MCP is disabled in the default configuration. Stop the app and restart it with:
+### 1. Build the application
+
+From the project root, package the application using Java 25:
+
+```powershell
+.\mvnw.cmd clean package
+```
+
+### 2. Start the MCP-enabled application
+
+If the app is already running on port 8080, stop it with **Ctrl+C** first. Then run:
 
 ```powershell
 java -jar .\target\app.jar --spring.profiles.active=mcp-local
 ```
 
-If `/mcp` still returns `404`, rebuild with `.\mvnw.cmd clean package`, then
-restart with the profile. Ensure the script's `-BaseUrl` matches the running
-server's address and port.
+Confirm that the startup log lists `mcp-local` as an active profile. This profile
+binds both REST and MCP to `127.0.0.1`, with the MCP Streamable HTTP endpoint at
+`http://127.0.0.1:8080/mcp`.
+
+### 3. Verify MCP and connect a client
+
+After startup completes, open a second terminal and run:
+
+```powershell
+.\test.ps1
+```
+
+The script initializes an MCP session, discovers the read-only tools, and tests
+their behavior. Successful execution ends with `=== All executed tests passed ===`.
+The optional successful subscription lookup is skipped unless an existing
+`-SubscriptionId` is supplied.
+
+Configure your MCP client to use HTTP with the URL
+`http://127.0.0.1:8080/mcp` to access `list_customers` and `get_subscription`.
