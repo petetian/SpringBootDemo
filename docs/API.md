@@ -65,6 +65,70 @@ Response body:
 
 - Created `Customer` entity JSON (same shape as `GET /customers` item).
 
+## MCP Tools
+
+The opt-in `mcp-local` Spring profile enables Streamable HTTP at
+`http://127.0.0.1:8080/mcp`. Without that profile (or another explicit enablement),
+MCP is disabled and `/mcp` returns `404`. The local profile binds all application
+HTTP endpoints to loopback. See [local setup and VS Code configuration](../README.md#use-as-a-local-mcp-server).
+
+This is an MCP protocol endpoint, not a REST JSON endpoint: clients initialize a
+session, discover tools through `tools/list`, and invoke them through `tools/call`.
+The server exposes only the following tools, both marked read-only and
+non-destructive. Successful results include structured JSON and JSON text content.
+
+### `list_customers`
+
+Arguments:
+
+| Name | Type | Default | Constraints |
+| --- | --- | --- | --- |
+| `page` | integer | `0` | Zero-based, nonnegative; combined database offset must fit a signed 32-bit integer |
+| `size` | integer | `20` | From `1` to `100` inclusive |
+
+Results are ordered by customer ID ascending and paginated in the database:
+
+```json
+{
+  "customers": [
+    {
+      "id": 1,
+      "firstName": "John",
+      "lastName": "Doe",
+      "accountNumber": "A1238374",
+      "createdAt": "2026-06-03T12:00:00",
+      "updatedAt": "2026-06-03T12:00:00"
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```
+
+An empty database or a page beyond the available data returns an empty `customers`
+array successfully. Invalid pagination is an explicit tool error, not clamped.
+The existing REST `GET /customers` remains unpaginated.
+
+### `get_subscription`
+
+Requires `subscriptionId`, a nonblank string containing the business identifier
+(not the numeric database ID). Returns one object with `id`, `subscriptionId`,
+`subscriptionName`, `owner`, `status`, `email`, `createdAt`, and `updatedAt`.
+Timestamps are ISO local date-time strings. No subscription rows are seeded by
+the app, so a lookup may legitimately fail.
+
+Missing/blank identifiers, nonexistent subscriptions, and database failures are
+reported as MCP tool errors (`isError: true`) with explanatory text, rather than
+successful null/empty results. Database error details are not returned to clients.
+Malformed MCP requests retain the SDK's protocol-level error handling.
+
+These tools provide no writes, and there are no MCP resources or prompts.
+Customer account numbers and subscription owner/email fields are exposed; only
+use trusted local clients and test data. Remote access is out of scope and
+requires authentication, authorization, and HTTPS.
+
 ## Operational Endpoints
 
 ### `GET /actuator/health`
